@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const Notification = require('../SchemaModels/notification');
-const { auth } = require('../middleware/auth');
+
 
 // GET all notifications for logged-in user
-router.get('/', auth, async (req, res) => {
+router.get('/', async (req, res) => {
   try {
     const notifications = await Notification.find({ user: req.user.id })
       .sort({ createdAt: -1 });
@@ -15,7 +15,7 @@ router.get('/', auth, async (req, res) => {
 });
 
 // Mark notification as read
-router.put('/:id/read', auth, async (req, res) => {
+router.put('/:id/read',  async (req, res) => {
   try {
     const notification = await Notification.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id },

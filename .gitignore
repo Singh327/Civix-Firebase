@@ -97,4 +97,6 @@ frontend/.idea/
 backend/debug/
 backend/test_data/
 
+serviceAccountKey.json
+
 

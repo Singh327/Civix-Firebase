@@ -19,8 +19,7 @@ function Login() {
     const res = await loginUser(form);
 
     if (res.success) {
-  localStorage.setItem("token", res.token);
-  localStorage.setItem("user", JSON.stringify(res.user));
+ 
   if (res.user.role === "citizen") {
     navigate("/dashboard");
   } else if (res.user.role === "official") {

@@ -1,5 +1,3 @@
-
-
 import React, { useState, useEffect } from "react";
 import { registerUser } from "../utils/api";
 import { useNavigate, Link } from "react-router-dom";
@@ -10,21 +8,22 @@ function Register() {
   const [form, setForm] = useState({
     name: "",
     email: "",
-    password: "",
     role: "citizen",
+    password: "",
     location: "",
-    latitude: null,  
-    longitude: null, 
+    latitude: null,
+    longitude: null,
   });
   const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  // Use effect to get user's geolocation on component mount
+  // 📍 Get user geolocation
   useEffect(() => {
     if ("geolocation" in navigator) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          setForm((prevForm) => ({
-            ...prevForm,
+          setForm((prev) => ({
+            ...prev,
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
           }));
@@ -33,45 +32,47 @@ function Register() {
           console.warn("Geolocation error:", error.message);
         }
       );
-    } else {
-      console.warn("Geolocation is not supported by this browser.");
     }
   }, []);
 
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  const handleChange = (e) =>
+    setForm({ ...form, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = await registerUser(form);
-    if (res.success) {
-      setMsg("Registration successful! Redirecting...");
-      setTimeout(() => navigate("/login"), 1500);
-    } else {
-      setMsg(res.error || (res.errors && res.errors.map(e => e.msg).join(', ')) || res.message || "Error registering");
+    setLoading(true);
+    setMsg("");
 
+    const res = await registerUser(form);
+
+   if (res.success && res.user?.role) {
+      setMsg("Registration successful! Redirecting...");
+      setTimeout(() => {
+       if (res.user.role === "citizen") {
+    navigate("/dashboard");
+  } else if (res.user.role === "official") {
+    navigate("/admin/dashboard");
+  } else if (res.user.role === "volunteer") {
+    navigate("/volunteer/dashboard");
+  } else if (res.user.role === "admin") {
+    navigate("/admin/dashboard");
+  } else {
+    navigate("/dashboard");
+      }
+    }, 500);
+    } else {
+      setMsg(res.error || "Registration failed");
     }
+
+    setLoading(false);
   };
 
   return (
     <div className="auth-container">
-      <div
-        className="auth-left"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "center",
-          alignItems: "center",
-          padding: "40px",
-          color: "#fff",
-          textAlign: "center",
-        }}
-      >
-        <p style={{ fontSize: "4rem", marginBottom: "15px" }}>CIVIX</p>
-        <p style={{ fontSize: "2rem", marginBottom: "40px" }}>
+      <div className="auth-left">
+        <p style={{ fontSize: "4rem" }}>CIVIX</p>
+        <p style={{ fontSize: "1.5rem" }}>
           Your voice. Your rights. Your platform.
-        </p>
-        <p style={{ fontSize: "1.2rem", marginBottom: "20px" }}>
-          Empowering Citizens Through Technology
         </p>
       </div>
 
@@ -80,8 +81,21 @@ function Register() {
           <h2>Sign Up</h2>
 
           <form onSubmit={handleSubmit}>
-            <input name="name" placeholder="Name" onChange={handleChange} required />
-            <input type="email" name="email" placeholder="Email" onChange={handleChange} required />
+            <input
+              name="name"
+              placeholder="Name"
+              onChange={handleChange}
+              required
+            />
+
+            <input
+              type="email"
+              name="email"
+              placeholder="Email"
+              onChange={handleChange}
+              required
+            />
+
             <input
               type="password"
               name="password"
@@ -89,63 +103,49 @@ function Register() {
               onChange={handleChange}
               required
             />
-            <select name="role" onChange={handleChange} required value={form.role}>
+
+            {/* 🔐 Role REMOVED — backend controls role */}
+             <select name="role" onChange={handleChange} required value={form.role}>
   <option value="citizen">citizen</option>
   <option value="official">official</option>
   <option value="admin">admin</option>
   <option value="volunteer">Volunteer</option>
 </select>
 
-
-            <select name="location" onChange={handleChange}  required value={form.location}>
-              
-              <option value="Andhra Pradesh">Andhra Pradesh</option>
-              <option value="Arunachal Pradesh">Arunachal Pradesh</option>
-              <option value="Assam">Assam</option>
-              <option value="Bihar">Bihar</option>
-              <option value="Chhattisgarh">Chhattisgarh</option>
-              <option value="Goa">Goa</option>
-              <option value="Gujarat">Gujarat</option>
-              <option value="Haryana">Haryana</option>
-              <option value="Himachal Pradesh">Himachal Pradesh</option>
-              <option value="Jharkhand">Jharkhand</option>
-              <option value="Karnataka">Karnataka</option>
-              <option value="Kerala">Kerala</option>
-              <option value="Madhya Pradesh">Madhya Pradesh</option>
-              <option value="Maharashtra">Maharashtra</option>
-              <option value="Manipur">Manipur</option>
-              <option value="Meghalaya">Meghalaya</option>
-              <option value="Mizoram">Mizoram</option>
-              <option value="Nagaland">Nagaland</option>
-              <option value="Odisha">Odisha</option>
+            <select
+              name="location"
+              onChange={handleChange}
+              required
+              value={form.location}
+            >
+              <option value="">Select State</option>
               <option value="Punjab">Punjab</option>
-              <option value="Rajasthan">Rajasthan</option>
-              <option value="Sikkim">Sikkim</option>
-              <option value="Tamil Nadu">Tamil Nadu</option>
-              <option value="Telangana">Telangana</option>
-              <option value="Tripura">Tripura</option>
+              <option value="Haryana">Haryana</option>
+              <option value="Delhi">Delhi</option>
               <option value="Uttar Pradesh">Uttar Pradesh</option>
-              <option value="Uttarakhand">Uttarakhand</option>
-              <option value="West Bengal">West Bengal</option>
+              <option value="Rajasthan">Rajasthan</option>
             </select>
 
-            <button type="submit">Register</button>
+            <button type="submit" disabled={loading}>
+              {loading ? "Registering..." : "Register"}
+            </button>
           </form>
 
-          
           {form.latitude && form.longitude && (
             <p>
-              Your coordinates: {form.latitude.toFixed(4)}, {form.longitude.toFixed(4)}
+              📍 {form.latitude.toFixed(4)}, {form.longitude.toFixed(4)}
             </p>
           )}
+
+          {msg && <p style={{ color: "red" }}>{msg}</p>}
 
           <p className="auth-links">
             Already have an account? <Link to="/login">Login</Link>
           </p>
-          <p style={{ color: "red" }}>{msg}</p>
         </div>
       </div>
     </div>
   );
 }
+
 export default Register;

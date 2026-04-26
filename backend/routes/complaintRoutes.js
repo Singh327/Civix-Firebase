@@ -5,8 +5,10 @@ const asyncHandler = require('express-async-handler');
 const Complaint = require('../SchemaModels/complaints');  // ✅ Required
 const Petition = require('../SchemaModels/petition'); 
 // const upload = require('../middleware/upload');
+
+
 const {
-  auth,
+  
   requireCitizen,
   requireAdmin,
   requireVolunteer,
@@ -30,7 +32,7 @@ const upload = multer({
 // Citizen submits complaint
 router.post(
   '/',
-  auth,
+  
   requireCitizen,
   upload.single('photo'), // file field name: "photo"
   [
@@ -61,7 +63,7 @@ router.post(
 //GET /complaints - Admin fetches all complaints
 router.get(
   '/',
-  auth,
+  
   requireAdmin,  
   requireAdmin,
   [
@@ -82,7 +84,7 @@ router.get(
 //PUT /complaints/:id/assign - Admin assigns complaint to volunteer
 router.put(
   '/:id/assign',
-  auth,
+  
   requireAdmin,
   [
     param('id').isMongoId().withMessage('Invalid complaint ID'),
@@ -96,7 +98,7 @@ router.put(
 //GET /volunteers/me/complaints - Volunteer gets their assigned complaints
 router.get(
   '/volunteers/me/complaints',
-  auth,
+
   requireVolunteer,  
   [
     query('status').optional().isIn(['received','in_review','resolved']).withMessage('Invalid status filter'),
@@ -111,7 +113,7 @@ router.get(
   complaintController.getMyAssignedComplaints
 );
 
-router.put('/:id/status', auth, asyncHandler(async (req, res) => {
+router.put('/:id/status',  asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { status, userRole } = req.body;
 
@@ -164,7 +166,7 @@ router.put('/:id/status', auth, asyncHandler(async (req, res) => {
 // Citizen fetches their own complaints
 router.get(
   '/me',
-  auth,
+  
   requireCitizen,
   [
     query('status').optional().isIn(['received','in_review','resolved']).withMessage('Invalid status filter'),
@@ -182,7 +184,7 @@ router.get(
 //  GET /complaints/local → Official views complaints in their area
 router.get(
   '/local',
-  auth,
+  
   requireOfficial,
   async (req, res) => {
     try {
@@ -210,7 +212,7 @@ router.get(
 // PUT /complaints/:id/volunteer-update → Volunteer adds progress notes
 router.put(
   '/:id/volunteer-update',
-  auth,
+  
   requireVolunteer,
   body('progressNote').isLength({ min: 5 }).withMessage('Progress note must be at least 5 characters'),
   validateRequest,
@@ -246,7 +248,6 @@ router.put(
 // PUT /complaints/:id/respond → Official gives final comment or closes
 router.put(
   '/:id/respond',
-  auth,
   requireOfficial,
   [
     body('finalComment').isLength({ min: 5 }).withMessage('Comment too short'),
@@ -288,7 +289,7 @@ router.put(
 
 
 // Complaint filter route
-router.get('/filter', auth, async (req, res) => {
+router.get('/filter', async (req, res) => {
   try {
     const { startDate, endDate, city, status, category, title } = req.query;
     const filter = {};
@@ -319,7 +320,7 @@ router.get('/filter', auth, async (req, res) => {
 // -----------------------------------------------------------------------------
 router.post(
   '/:id/sentiment',
-  auth,
+  
   requireCitizen,
   [ body('sentiment').isIn(['Yes','No','Maybe']).withMessage('Sentiment must be Yes, No, or Maybe') ],
   validateRequest,

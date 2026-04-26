@@ -1,57 +1,158 @@
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword,signOut } from "firebase/auth";
+import { auth } from "../firebase/firebase";
+
 
 
 const API_URL = process.env.REACT_APP_API_URL;
 
-// ✅ Helper for Authorization header
+// --------------------------------------------------
+// 🔐 AUTH HEADER HELPER
+// --------------------------------------------------
 function getAuthHeaders(isFormData = false) {
   const token = localStorage.getItem("token");
+  if (!token) return isFormData ? {} : { "Content-Type": "application/json" };
+
   if (isFormData) {
-    // ⚠️ Do NOT manually set "Content-Type" when sending FormData
-    return token ? { Authorization: `Bearer ${token}` } : {};
+    return { Authorization: `Bearer ${token}` };
   }
-  return token
-    ? { "Content-Type": "application/json", Authorization: `Bearer ${token}` }
-    : { "Content-Type": "application/json" };
+
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  };
 }
 
-// --- AUTH ---
+// --------------------------------------------------
+// 🔐 AUTH (FIREBASE + USER SYNC)
+// --------------------------------------------------
+export async function registerUser({
+  name,
+  email,
+  role,
+  password,
+  location,
+  latitude,
+  longitude,
+}) {
+  try {
+    // 1️⃣ Firebase signup
+    const userCred = await createUserWithEmailAndPassword(auth, email, password);
+    const token = await userCred.user.getIdToken();
 
-export async function registerUser(data) {
-  const res = await fetch(`${API_URL}/api/auth/register`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  return res.json();
+    // 2️⃣ Sync user with backend
+    const res = await fetch(`${API_URL}/api/user/sync`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name,
+        email,
+        role,
+        location,
+        latitude,
+        longitude,
+      }),
+    });
+
+    const data = await res.json();
+
+    // 3️⃣ Store auth info (SAFE)
+    const finalRole = data?.user?.role || "citizen";
+
+    localStorage.setItem("token", token);
+    localStorage.setItem("role", finalRole);
+
+    return {
+      success: true,
+      user: { ...data.user, role: finalRole },
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 }
 
-export async function loginUser(data) {
-  const res = await fetch(`${API_URL}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  return res.json();
+
+export async function loginUser({ email, password }) {
+  try {
+    // 1️⃣ Firebase login
+    const userCred = await signInWithEmailAndPassword(auth, email, password);
+    const token = await userCred.user.getIdToken();
+
+    // 2️⃣ Sync user with backend
+    const res = await fetch(`${API_URL}/api/user/sync`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    const data = await res.json();
+    
+    // 3️⃣ Store auth info
+   const role = data?.user?.role || "citizen";
+
+localStorage.setItem("token", token);
+localStorage.setItem("role", role);
+
+return { success: true, user: { ...data.user, role } };
+
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 }
 
 export async function getProfile() {
-  const res = await fetch(`${API_URL}/api/auth/profile`, {
-    method: "GET",
-    headers: getAuthHeaders(),
+  const token = localStorage.getItem("token");
+  if (!token) return null;
+
+  const res = await fetch(`${API_URL}/api/user/sync`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
   });
-  return res.json();
+
+  const data = await res.json();
+  console.log(data);
+  return data;
 }
+
+export async function getAdminProfile() {
+  const data = await getProfile();
+
+  // Optional safety check
+  if (!data?.user || data?.user.role !== "admin") {
+    throw new Error("Not authorized as admin");
+  }
+
+  return data.user;
+}
+
 
 export async function logoutUser() {
-  const res = await fetch(`${API_URL}/api/auth/logout`, {
-    method: "POST",
-    headers: getAuthHeaders(),
-  });
-  return res.json();
+  await signOut(auth);
+  localStorage.removeItem("token");
+  localStorage.removeItem("role");
+  return { success: true };
 }
 
-// --- COMPLAINTS ---
+export async function getVolunteers() {
+  const res = await fetch(`${API_URL}/api/volunteers`, {
+    headers: getAuthHeaders(),
+  });
 
+  const json = await res.json();
+
+  // normalize response
+  return {
+    ok: res.ok,
+    data: json.volunteers || json.data || []
+  };
+}
+
+
+
+// --------------------------------------------------
+// 🧾 COMPLAINTS
+// --------------------------------------------------
 export async function createComplaint({ title, description, category, priority, location, photo }) {
   const formData = new FormData();
   formData.append("title", title);
@@ -66,28 +167,22 @@ export async function createComplaint({ title, description, category, priority, 
     formData.append("location[coordinates][]", lat);
   }
 
-  if (photo) {
-    formData.append("photo", photo);
-  }
+  if (photo) formData.append("photo", photo);
 
-  const token = localStorage.getItem("token");
   const res = await fetch(`${API_URL}/api/complaints`, {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: getAuthHeaders(true),
     body: formData,
   });
 
-  const data = await res.json();
-  return { ok: res.ok, ...data };
+  return { ok: res.ok, data: await res.json() };
 }
 
 export async function getMyComplaints() {
   const res = await fetch(`${API_URL}/api/complaints/me`, {
-    method: "GET",
     headers: getAuthHeaders(),
   });
-  const data = await res.json();
-  return { ok: res.ok, data };
+  return { ok: res.ok, data: await res.json() };
 }
 
 export async function getAllComplaints(query = "") {
@@ -98,32 +193,12 @@ export async function getAllComplaints(query = "") {
 }
 
 export async function assignVolunteer(complaintId, volunteerId) {
-  if (!volunteerId || typeof volunteerId !== "string" || volunteerId.length !== 24) {
-    return {
-      ok: false,
-      data: { error: "Invalid volunteer ID: must be a valid MongoDB ObjectId string." },
-    };
-  }
-
-  try {
-    const res = await fetch(`${API_URL}/api/complaints/${complaintId}/assign`, {
-      method: "PUT",
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ volunteer_id: volunteerId }),
-    });
-    const data = await res.json().catch(() => ({ error: "Response not valid JSON" }));
-    return { ok: res.ok, data };
-  } catch (e) {
-    return { ok: false, data: { error: e.message || "Network error" } };
-  }
-}
-
-export async function getVolunteers() {
-  const res = await fetch(`${API_URL}/api/auth/volunteers`, {
+  const res = await fetch(`${API_URL}/api/complaints/${complaintId}/assign`, {
+    method: "PUT",
     headers: getAuthHeaders(),
+    body: JSON.stringify({ volunteer_id: volunteerId }),
   });
-  const json = await res.json();
-  return { ok: res.ok, data: json.volunteers || [] };
+  return { ok: res.ok, data: await res.json() };
 }
 
 export async function getAssignedComplaints() {
@@ -133,40 +208,23 @@ export async function getAssignedComplaints() {
   return { ok: res.ok, data: await res.json() };
 }
 
-export const updateComplaintStatus = async (id, status) => {
-  try {
-    const token = localStorage.getItem("token");
-    const res = await fetch(`${API_URL}/api/complaints/${id}/status`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        status,
-        userRole: "volunteer",
-      }),
-    });
+export async function updateComplaintStatus(id, status) {
+  const res = await fetch(`${API_URL}/api/complaints/${id}/status`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ status }),
+  });
+  return { ok: res.ok, data: await res.json() };
+}
 
-    const data = await res.json();
-    return { ok: res.ok, ...data };
-  } catch (err) {
-    console.error("Error updating complaint status:", err);
-    return { success: false, message: err.message };
-  }
-};
-
-
-
-// --- POLLS ---
-
+// --------------------------------------------------
+// 🗳️ POLLS
+// --------------------------------------------------
 export async function getAllPolls() {
   const res = await fetch(`${API_URL}/api/polls`, {
-    method: "GET",
     headers: getAuthHeaders(),
   });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, data };
+  return { ok: res.ok, data: await res.json() };
 }
 
 export async function createPoll(pollData) {
@@ -175,8 +233,7 @@ export async function createPoll(pollData) {
     headers: getAuthHeaders(),
     body: JSON.stringify(pollData),
   });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, data };
+  return { ok: res.ok, data: await res.json() };
 }
 
 export async function submitVote(pollId, selected_option) {
@@ -185,131 +242,22 @@ export async function submitVote(pollId, selected_option) {
     headers: getAuthHeaders(),
     body: JSON.stringify({ selected_option }),
   });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, data };
+  return { ok: res.ok, data: await res.json() };
 }
 
 export async function getPollResults(pollId) {
   const res = await fetch(`${API_URL}/api/polls/${pollId}/results`, {
-    method: "GET",
-    headers: getAuthHeaders(),
-  });
-  const data = await res.json().catch(() => ({}));
-  return { ok: res.ok, data };
-}
-
-// Helper for poll creation
-function getToken() {
-  return localStorage.getItem("token");
-}
-
-export async function createPollWithAuth({ title, options, target_location, description, closeDate }) {
-  try {
-    const res = await fetch(`${API_URL}/api/polls`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + getToken(),
-      },
-      body: JSON.stringify({ title, options, target_location, description, closeDate }),
-    });
-
-    const data = await res.json();
-
-    if (!res.ok) {
-      throw new Error(data.message || data.error || "Poll creation failed");
-    }
-
-    return { ok: true, data };
-  } catch (err) {
-    return { ok: false, error: err.message };
-  }
-}
-
-
-
-export async function getAdminProfile() {
-  const res = await fetch(`${API_URL}/api/auth/profile`, {
-    method: "GET",
     headers: getAuthHeaders(),
   });
   return { ok: res.ok, data: await res.json() };
 }
 
-// -----------------------------------------------------------------------------
-// 🧾 ENGAGEMENT REPORTS (JSON, CSV, PDF)
-// -----------------------------------------------------------------------------
+// --------------------------------------------------
+// 📊 REPORTS
+// --------------------------------------------------
 export async function getEngagementReport() {
   const res = await fetch(`${API_URL}/api/reports/engagement`, {
-    method: "GET",
     headers: getAuthHeaders(),
   });
-  const data = await res.json();
-  return { ok: res.ok, data };
-}
-
-export function downloadEngagementCSV() {
-  const token = localStorage.getItem("token");
-  fetch(`${API_URL}/api/reports/export/csv`, {
-    method: "GET",
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then((res) => res.blob())
-    .then((blob) => {
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "civic_engagement_report.csv";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    })
-    .catch((err) => console.error("CSV download failed:", err));
-}
-
-export function downloadEngagementPDF() {
-  const token = localStorage.getItem("token");
-  fetch(`${API_URL}/api/reports/export/pdf`, {
-    method: "GET",
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then((res) => res.blob())
-    .then((blob) => {
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "civic_engagement_report.pdf";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    })
-    .catch((err) => console.error("PDF download failed:", err));
-}
-
-// -----------------------------------------------------------------------------
-// 💬 COMPLAINT SENTIMENT (Yes/No/Maybe)
-// -----------------------------------------------------------------------------
-export async function submitComplaintSentiment(id, sentiment) {
-  const token = localStorage.getItem("token");
-  const res = await fetch(`${API_URL}/api/complaints/${id}/sentiment`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ sentiment }),
-  });
-
-  const data = await res.json();
-  return { ok: res.ok, data };
-}
-
-export async function getComplaintSentimentResults(id) {
-  const res = await fetch(`${API_URL}/api/complaints/${id}/sentiment`, {
-    method: "GET",
-    headers: getAuthHeaders(),
-  });
-
-  const data = await res.json();
-  return { ok: res.ok, data };
+  return { ok: res.ok, data: await res.json() };
 }

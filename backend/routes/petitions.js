@@ -5,8 +5,9 @@ const { body, validationResult } = require('express-validator');
 const asyncHandler = require('express-async-handler');
 const Petition = require('../SchemaModels/petition');
 const User = require('../SchemaModels/user');
+const firebaseAuth = require('../middleware/firebaseAuth.js');
 const {
-  auth,
+  
   requireAdmin,
   requireVolunteer,
   // Other middlewares if needed: 
@@ -18,7 +19,7 @@ const STATUS_VALUES = ['active', 'assigned', 'under_review', 'responded', 'close
 
 // Create petition
 router.post('/', [
-  auth,
+  
   body('title').trim().isLength({ min: 5, max: 200 }).withMessage('Title must be between 5 and 200 characters'),
   body('description').trim().isLength({ min: 10 }).withMessage('Description must be at least 10 characters'),
   body('category').trim().isLength({ min: 2, max: 100 }).withMessage('Category must be between 2 and 100 characters'),
@@ -88,7 +89,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
 }));
 
 // Get petitions in admin's area
-router.get('/local', auth, requireAdmin, asyncHandler(async (req, res) => {
+router.get('/local',requireAdmin, asyncHandler(async (req, res) => {
   const petitions = await Petition.find({ location: req.user.location });
   res.json({
     success: true,
@@ -98,7 +99,7 @@ router.get('/local', auth, requireAdmin, asyncHandler(async (req, res) => {
 }));
 
 // Assign petition to volunteer (admin only)
-router.put('/:id/assign', auth, requireAdmin, [
+router.put('/:id/assign',requireAdmin, [
   body('volunteerId').notEmpty().withMessage('Volunteer ID is required'),
 ], asyncHandler(async (req, res) => {
   const errors = validationResult(req);
@@ -124,7 +125,7 @@ router.put('/:id/assign', auth, requireAdmin, [
 }));
 
 // Volunteer adds progress notes
-router.put('/:id/volunteer-update', auth, requireVolunteer, [
+router.put('/:id/volunteer-update', requireVolunteer, [
   body('progressNote').isLength({ min: 5 }).withMessage('Progress note is too short')
 ], asyncHandler(async (req, res) => {
   const errors = validationResult(req);
@@ -152,7 +153,7 @@ router.put('/:id/volunteer-update', auth, requireVolunteer, [
 }));
 
 // Admin gives final comment or closes petition
-router.put('/:id/respond', auth, requireAdmin, [
+router.put('/:id/respond', requireAdmin, [
   body('finalComment').isLength({ min: 5 }).withMessage('Comment too short'),
   body('close').optional().isBoolean()
 ], asyncHandler(async (req, res) => {
@@ -182,7 +183,7 @@ router.put('/:id/respond', auth, requireAdmin, [
 
 // Update petition status (for admins)
 router.put('/:id/status', [
-  auth,
+  
   requireAdmin,
   body('status').isIn(STATUS_VALUES).withMessage('Invalid status value')
 ], asyncHandler(async (req, res) => {
@@ -221,7 +222,7 @@ router.put('/:id/status', [
 }));
 
 // Delete petition (only by creator or admin)
-router.delete('/:id', auth, asyncHandler(async (req, res) => {
+router.delete('/:id',  asyncHandler(async (req, res) => {
   const petition = await Petition.findById(req.params.id);
   if (!petition) return res.status(404).json({ success: false, error: 'Petition not found' });
 
@@ -234,7 +235,7 @@ router.delete('/:id', auth, asyncHandler(async (req, res) => {
 }));
 
 // Petition filter route
-router.get('/filter', auth, async (req, res) => {
+router.get('/filter',  async (req, res) => {
   try {
     const { startDate, endDate, location, category, status, title } = req.query;
     const filter = {};

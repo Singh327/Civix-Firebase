@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const { auth, authorize } = require('../middleware/auth');
+const firebaseAuth = require('../middleware/firebaseAuth.js');
+const {authorize } = require('../middleware/auth');
 const validatePollData = require('../middleware/validatePoll');      // Create this middleware (see prior steps)
 const preventDoubleVoting = require('../middleware/preventDoubleVoting');
 const { getPollSentiment } = require('../controllers/polls');  // Create this middleware (see prior steps)
@@ -18,7 +19,7 @@ router.get('/', getAllPolls);
 // Official/Admin creates a poll (protected, validated)
 router.post(
   '/',
-  auth,
+  
   authorize('admin', 'official'),
   validatePollData,
   createPoll
@@ -27,7 +28,7 @@ router.post(
 // Citizen submits a vote (protected, one vote per poll)
 router.post(
   '/:id/vote',
-  auth,
+  
   authorize('citizen'),      
   preventDoubleVoting,
   submitVote

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
+
 
 const userSchema = new mongoose.Schema({
   name: {
@@ -14,12 +14,7 @@ const userSchema = new mongoose.Schema({
     lowercase: true,
     trim: true
   },
-  password: {
-    type: String,
-    required: true,
-    minlength: 6,
-    select: false 
-  },
+  
   role: {
     type: String,
     enum: ['citizen', 'official', 'volunteer', 'admin'],
@@ -38,8 +33,7 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  resetPasswordToken: String,
-  resetPasswordExpires: Date,
+  
   profile_photo_url: {
     type: String,
     trim: true
@@ -47,37 +41,20 @@ const userSchema = new mongoose.Schema({
   profile_photo_public_id: {
     type: String,
     trim: true
-  }
+  },
+  firebaseUid: {
+  type: String,
+  required: true,
+  unique: true
+}
 }, {
   timestamps: true
 });
 
-userSchema.pre('save', async function(next) {
-  if (!this.isModified('password')) {
-    return next();
-  }
-  
-  try {
-    console.log('Hashing password for user:', this.email);
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
-    console.log('Password hashed successfully');
-    next();
-  } catch (error) {
-    console.error('Password hashing error:', error);
-    next(error);
-  }
-});
 
 
-userSchema.methods.matchPassword = async function(enteredPassword) {
-  try {
-    return await bcrypt.compare(enteredPassword, this.password);
-  } catch (error) {
-    console.error('Password comparison error:', error);
-    return false;
-  }
-};
+
+
 
 userSchema.methods.toSafeObject = function() {
   return {

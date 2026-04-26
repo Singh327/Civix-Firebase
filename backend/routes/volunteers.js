@@ -4,13 +4,13 @@ const { body, validationResult } = require('express-validator');
 const asyncHandler = require('express-async-handler');
 const Petition = require('../SchemaModels/complaints');
 const User = require('../SchemaModels/user');
-const { auth } = require('../middleware/auth');
+const firebaseAuth = require('../middleware/firebaseAuth.js');
 const emailService = require('../utils/emailService');
 
 // Assign volunteer to petition
 // POST /api/volunteers/assign
 router.post('/assign', [
-  auth,
+  ,
   body('petitionId').isMongoId().withMessage('Valid petition ID required'),
   body('volunteerEmail').isEmail().withMessage('Valid volunteer email required')
 ], asyncHandler(async (req, res) => {
@@ -89,7 +89,7 @@ router.post('/assign', [
 
 // Get all volunteers
 // GET /api/volunteers
-router.get('/', auth, asyncHandler(async (req, res) => {
+router.get('/', asyncHandler(async (req, res) => {
   // Only admins can view all volunteers
   if (req.user.role !== 'admin') {
     return res.status(403).json({
@@ -111,7 +111,7 @@ router.get('/', auth, asyncHandler(async (req, res) => {
 
 // Get complaints/petitions assigned to the logged-in volunteer
 // GET /api/volunteers/me/complaints
-router.get('/me/complaints', auth, asyncHandler(async (req, res) => {
+router.get('/me/complaints', asyncHandler(async (req, res) => {
   // Only allow actual volunteers (citizen role) to fetch their assigned complaints
   // Admins may also query if desired, but keep the check simple: any authenticated user can fetch their assigned items
 
